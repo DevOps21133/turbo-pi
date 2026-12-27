@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111418">
+<meta name="referrer" content="no-referrer">
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Pi Remote</title>
+<style>
+  :root { --bg:#111418; --panel:#1b2026; --line:#2b323b; --fg:#e7eaee; --dim:#8b96a3; --acc:#5aa9ff; --user:#213a57; --warn:#ff7a66; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.45 system-ui, sans-serif; }
+  body { display: flex; flex-direction: column; }
+  header { padding: 10px 14px; padding-top: calc(10px + env(safe-area-inset-top)); background: var(--panel); border-bottom: 1px solid var(--line); display: flex; gap: 10px; align-items: center; }
+  header b { font-size: 17px; }
+  #meta { color: var(--dim); font-size: 12px; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #dot { width: 10px; height: 10px; border-radius: 50%; background: var(--dim); flex: none; }
+  #dot.on { background: #4cd07d; } #dot.busy { background: #f5b942; }
+  #log { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+  .m { max-width: 92%; padding: 9px 12px; border-radius: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .user { align-self: flex-end; background: var(--user); }
+  .assistant { align-self: flex-start; background: var(--panel); border: 1px solid var(--line); }
+  .thinking, .tool, .info { align-self: flex-start; color: var(--dim); font-size: 13px; padding: 2px 6px; }
+  .thinking { border-left: 2px solid var(--line); max-height: 4.4em; overflow: hidden; }
+  .thinking.open { max-height: none; }
+  .tool { font-family: ui-monospace, monospace; font-size: 12px; }
+  .info { color: var(--warn); }
+  footer { background: var(--panel); border-top: 1px solid var(--line); padding: 10px; padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
+  #heard { color: var(--dim); font-size: 13px; min-height: 18px; padding: 0 4px 6px; }
+  .row { display: flex; gap: 8px; align-items: flex-end; }
+  textarea { flex: 1; resize: none; min-height: 46px; max-height: 140px; padding: 11px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font: inherit; }
+  button { height: 46px; min-width: 46px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font: inherit; }
+  button.pri { background: var(--acc); border-color: var(--acc); color: #06121f; font-weight: 600; }
+  button.live { background: var(--warn); border-color: var(--warn); color: #1c0905; }
+  button:disabled { opacity: .45; }
+  .opts { display: flex; gap: 14px; align-items: center; padding: 8px 4px 0; color: var(--dim); font-size: 13px; flex-wrap: wrap; }
+  .opts label { display: flex; gap: 6px; align-items: center; }
+  select { background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 4px 6px; font: inherit; font-size: 13px; }
+</style>
+</head>
+<body>
+<header><span id="dot"></span><b>Pi Remote</b><span id="meta">connecting...</span></header>
+<div id="log"></div>
+<footer>
+  <div id="heard"></div>
+  <div class="row">
+    <button id="mic" title="Speak">Mic</button>
+    <textarea id="text" rows="1" placeholder="Message Pi"></textarea>
+    <button id="send" class="pri">Send</button>
+    <button id="stop" title="Stop the run" disabled>Stop</button>
+  </div>
+  <div class="opts">
+    <label><input type="checkbox" id="speak" checked> Read answers aloud</label>
+    <label><input type="checkbox" id="hands"> Hands-free</label>
+    <label>Language <select id="lang"><option value="en-US">English</option><option value="de-DE">Deutsch</option></select></label>
+  </div>
+</footer>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const qs = new URLSearchParams(location.search);
+  if (qs.get("t")) { localStorage.setItem("piToken", qs.get("t")); history.replaceState(null, "", location.pathname); }
+  const token = localStorage.getItem("piToken") || "";
+  const log = $("log"), meta = $("meta"), dot = $("dot"), heard = $("heard");
+  for (const k of ["speak", "hands"]) { const v = localStorage.getItem("pi_" + k); if (v !== null) $(k).checked = v === "1"; $(k).onchange = () => localStorage.setItem("pi_" + k, $(k).checked ? "1" : "0"); }
+  $("lang").value = localStorage.getItem("pi_lang") || ((navigator.language || "").startsWith("de") ? "de-DE" : "en-US");
+  $("lang").onchange = () => localStorage.setItem("pi_lang", $("lang").value);
+
+  let live = {}, busy = false, seen = 0;
+  const atBottom = () => log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+  const scroll = (force) => { if (force || atBottom()) log.scrollTop = log.scrollHeight; };
+  function bubble(kind, text) {
+    const d = document.createElement("div"); d.className = "m " + kind; d.textContent = text;
+    if (kind === "thinking") d.onclick = () => d.classList.toggle("open");
+    log.appendChild(d); return d;
+  }
+  function addItem(it) {
+    if (it.id <= seen) return; seen = it.id;
+    const stick = atBottom();
+    if (live[it.kind]) { live[it.kind].textContent = it.text; delete live[it.kind]; } else bubble(it.kind, it.text);
+    scroll(stick);
+  }
+  function setState(s) {
+    busy = !!s.busy; dot.className = busy ? "busy" : "on";
+    meta.textContent = [s.model, s.thinking && "thinking " + s.thinking, busy ? "working" : "idle"].filter(Boolean).join(" · ");
+    $("stop").disabled = !busy;
+    if (!busy) { flushSpeech(true); maybeListenAgain(); }
+  }
+
+  // ---- speech out ----
+  const synth = window.speechSynthesis; let speakBuf = "";
+  function say(text) {
+    if (!synth || !$("speak").checked) return;
+    const clean = text.replace(/```[\s\S]*?```/g, " code block. ").replace(/[*_#`>|]/g, "").trim();
+    if (!clean) return;
+    const u = new SpeechSynthesisUtterance(clean); u.lang = $("lang").value; u.onend = maybeListenAgain; synth.speak(u);
+  }
+  function flushSpeech(all) {
+    const cut = all ? speakBuf.length : Math.max(speakBuf.lastIndexOf(". "), speakBuf.lastIndexOf("\n"), speakBuf.lastIndexOf("? "), speakBuf.lastIndexOf("! ")) + 1;
+    if (cut > 0) { say(speakBuf.slice(0, cut)); speakBuf = speakBuf.slice(cut); }
+  }
+
+  // ---- events from Pi ----
+  function handle(event, d) {
+    if (event === "item") addItem(d);
+    else if (event === "state") setState(d);
+    else if (event === "delta") {
+      const stick = atBottom();
+      if (!live[d.kind]) live[d.kind] = bubble(d.kind, "");
+      live[d.kind].textContent += d.text;
+      if (d.kind === "assistant") { speakBuf += d.text; flushSpeech(false); }
+      scroll(stick);
+    } else if (event === "stream_end") { for (const k in live) if (!live[k].textContent) live[k].remove(); live = {}; flushSpeech(true); }
+  }
+  // Short repeated requests instead of one long stream: these pass through every tunnel.
+  async function connect() {
+    let after = -1;
+    for (;;) {
+      try {
+        const r = await fetch("/api/poll?after=" + after, { headers: { "X-Pi-Token": token }, cache: "no-store" });
+        if (r.status === 401 || r.status === 429) { dot.className = ""; meta.textContent = token ? "token rejected: open the full address from /remote again" : "no token: open the full address from /remote"; return; }
+        if (!r.ok) throw new Error("offline");
+        const d = await r.json();
+        if (d.reset) { log.textContent = ""; live = {}; seen = 0; d.items.forEach(addItem); for (const k of ["thinking", "assistant"]) if (d.live && d.live[k]) live[k] = bubble(k, d.live[k]); setState(d.state); scroll(true); }
+        else d.events.forEach((e) => handle(e.event, e.data));
+        after = d.seq;
+      } catch (e) {
+        dot.className = ""; meta.textContent = "disconnected, retrying...";
+        await new Promise((r) => setTimeout(r, 3000));
+      }
+    }
+  }
+  async function post(path, body) {
+    const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json", "X-Pi-Token": token }, body: JSON.stringify(body || {}) });
+    if (!r.ok) bubble("info", "Request failed (" + r.status + ")");
+  }
+  function sendText(t) { t = (t || "").trim(); if (!t) return; if (synth) synth.cancel(); speakBuf = ""; post("/api/prompt", { text: t }); $("text").value = ""; heard.textContent = ""; }
+  $("send").onclick = () => sendText($("text").value);
+  $("text").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendText($("text").value); } });
+  $("stop").onclick = () => { if (synth) synth.cancel(); speakBuf = ""; post("/api/abort"); };
+
+  // ---- speech in ----
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition; let rec = null, listening = false;
+  function listen() {
+    if (!SR) { heard.textContent = "This browser has no speech recognition. Use the keyboard's microphone key instead."; return; }
+    if (listening) { rec.stop(); return; }
+    if (synth) synth.cancel();
+    rec = new SR(); rec.lang = $("lang").value; rec.interimResults = true; rec.continuous = false;
+    let finalText = "";
+    rec.onstart = () => { listening = true; $("mic").classList.add("live"); heard.textContent = "Listening..."; };
+    rec.onresult = (e) => { let interim = ""; for (let i = e.resultIndex; i < e.results.length; i++) { const r = e.results[i]; if (r.isFinal) finalText += r[0].transcript; else interim += r[0].transcript; } heard.textContent = finalText + interim; };
+    rec.onerror = (e) => { heard.textContent = "Microphone: " + e.error + (location.protocol === "https:" ? "" : " (needs the https address)"); };
+    rec.onend = () => { listening = false; $("mic").classList.remove("live"); if (finalText.trim()) sendText(finalText); };
+    rec.start();
+  }
+  function maybeListenAgain() { if ($("hands").checked && !busy && !listening && !(synth && (synth.speaking || synth.pending))) setTimeout(() => { if (!busy && !listening && !(synth && synth.speaking)) listen(); }, 400); }
+  $("mic").onclick = listen;
+  connect();
+})();
+</script>
+</body>
+</html>

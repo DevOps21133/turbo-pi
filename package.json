@@ -1,0 +1,11 @@
+{
+  "name": "turbo-pi",
+  "version": "1.0.0",
+  "description": "Pi with a turbo: a web browser the model can steer (the Blood browser) and remote control from your phone.",
+  "keywords": ["pi-package", "pi", "browser", "agentic-browser", "remote-control", "android", "local-llm"],
+  "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/DevOps21133/turbo-pi.git" },
+  "homepage": "https://devops21133.github.io/turbo-pi/",
+  "pi": { "extensions": ["./extensions/turbo.ts", "./extensions/browser.ts", "./extensions/remote/index.ts"] },
+  "peerDependencies": { "@earendil-works/pi-coding-agent": "*" }
+}
