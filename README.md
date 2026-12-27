@@ -26,6 +26,8 @@ pi install git:github.com/DevOps21133/turbo-pi
 pi
 ```
 
+To update later: `pi update --extensions` (a plain `pi update` skips packages).
+
 If you already installed `pi-remote-control` on its own, remove it first (`pi remove git:github.com/DevOps21133/pi-remote-control`): Turbo Pi brings `/remote` with it.
 
 Then try:
