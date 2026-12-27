@@ -6,7 +6,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { VERSION } from "@earendil-works/pi-coding-agent";
 
-const TURBO = "1.0.0";
+const TURBO = "1.0.1";
 const LOGO = ["▀█▀ █ █ █▀█ █▄▄ █▀█   █▀█ █", " █  █▄█ █▀▄ █▄█ █▄█   █▀▀ █"];
 
 export default function (pi: ExtensionAPI) {

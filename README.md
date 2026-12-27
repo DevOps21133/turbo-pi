@@ -54,9 +54,10 @@ It is young. What you should know before you rely on it:
 - **It is its own engine.** Most everyday sites work: Wikipedia, GitHub, Hacker News, docs, forms, logins, pages
   built by scripts. Sites behind bot checks (Cloudflare challenges and the like) stay closed, a few heavy sites
   run out of time, and there are no downloads, uploads or WebAssembly yet.
-- **Tested with a local model.** In a test run on a home PC, a local Qwen model driving Pi solved 45 of 46 web tasks
-  with it: reading, searching, forms, logins, tabs, pages that change by script. The one it did not solve was the
-  login of a demo shop.
+- **Tested with a local model.** In a test run on a home PC, a local Qwen model driving Pi solved 46 of 46 web tasks
+  with it in 11 minutes: reading, searching, forms, logins, tabs, a shop cart, pages that change by script. The run
+  before had 45: a demo shop's login failed, which led to the browser fixes in 1.0.1. That is 46 tasks on a dozen
+  sites, not the whole web.
 - **You stay in charge.** Signing in, paying, sending and deleting stop with "APPROVAL NEEDED" until you approve
   them in a terminal; `/browser` shows the command. Typed passwords are masked in the browser's log.
 - The 13 tools: `browser_open` `browser_snapshot` `browser_click` `browser_type` `browser_press` `browser_select`

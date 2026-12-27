@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const BUNDLED = process.platform === "linux" && process.arch === "x64" ? join(HERE, "..", "bin", "bb-linux-x64") : "";
 const BB = process.env.TURBO_PI_BROWSER || BUNDLED;
-const HELLO = { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "turbo-pi", version: "1.0.0" } };
+const HELLO = { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "turbo-pi", version: "1.0.1" } };
 
 type Tool = { name: string; description: string; inputSchema: any };
 type Result = { content?: Array<{ type: string; text?: string }>; isError?: boolean };
